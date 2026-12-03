@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AMERTA Ramadan Reservation</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+:root {
+  --green: #355747;
+  --cream: #f7f5ef;
+  --ink: #26352e;
+  --muted: #78847b;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--cream);
+  color: var(--ink);
+  font: 15px Arial, sans-serif;
+}
+header {
+  background: var(--green);
+  color: white;
+  padding: 17px 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.brand { font: 22px Georgia; letter-spacing: 3px; }
+.sub { font-size: 11px; letter-spacing: 2px; }
+main { max-width: 1150px; margin: 24px auto; padding: 0 15px; }
+.panel, .stat {
+  background: white;
+  border: 1px solid #e5e8e1;
+  border-radius: 14px;
+  padding: 18px;
+  margin-bottom: 15px;
+}
+.login { max-width: 410px; margin: 8vh auto; }
+button {
+  background: var(--green);
+  color: white;
+  border: 0;
+  border-radius: 9px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+button.secondary { background: #e7ece6; color: var(--green); }
+input, select {
+  padding: 10px;
+  border: 1px solid #d9dfd7;
+  border-radius: 8px;
+  width: 100%;
+  background: white;
+}
+label {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 10px 0 5px;
+}
+.hidden { display: none !important; }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+.tabs button { background: #e7ece6; color: var(--green); }
+.tabs button.active { background: var(--green); color: white; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.stat small { color: var(--muted); }
+.stat strong { display: block; font-size: 24px; margin-top: 6px; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; }
+.row > div { flex: 1; min-width: 150px; }
+.formgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 14px; }
+.menu-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.menu-item {
+  border: 1px solid #e5e8e1;
+  border-radius: 9px;
+  padding: 9px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.menu-item input[type=checkbox] { width: auto; }
+.menu-item input[type=number] { width: 60px; }
+.notice { background: #f0f4ee; border-radius: 9px; padding: 12px; margin: 15px 0; }
+.muted { color: var(--muted); }
+.toolbar { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+.toolbar input { max-width: 190px; }
+.tablewrap { overflow: auto; }
+table { width: 100%; border-collapse: collapse; min-width: 620px; }
+td, th { text-align: left; padding: 10px; border-bottom: 1px solid #edf0eb; font-size: 13px; }
+th { color: var(--muted); }
+.pill { background: #edf2ec; color: var(--green); padding: 4px 8px; border-radius: 20px; font-size: 12px; }
+.wait { background: #fff0d9; color: #8a5a12; }
+.cancel { background: #f9e7e5; color: #a4473d; }
+@media(max-width:700px) {
+  .grid { grid-template-columns: repeat(2, 1fr); }
+  .formgrid, .menu-list { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+
+<body>
+<header>
+  <div>
+    <div class="brand">AMERTA</div>
+    <div class="sub">RAMADAN RESERVATION</div>
+  </div>
+  <div id="userbar" class="hidden">
+    <span id="useremail"></span>
+    <button class="secondary" onclick="logout()">Keluar</button>
+  </div>
+</header>
+
+<section id="loginView" class="panel login">
+  <h1 style="font:30px Georgia;letter-spacing:3px">AMERTA</h1>
+  <p class="muted">Admin reservation portal</p>
+  <label>Email</label>
+  <input id="email" type="email">
+  <label>Password</label>
+  <input id="password" type="password">
+  <button style="width:100%;margin-top:16px" onclick="login()">Masuk</button>
+  <p id="loginMsg" class="muted"></p>
+</section>
+
+<main id="app" class="hidden">
+<nav class="tabs">
+  <button class="active" onclick="tab('dashboard',this)">Dashboard</button>
+  <button onclick="tab('reservations',this)">Reservasi</button>
+  <button onclick="tab('new',this)">+ Reservasi</button>
+  <button onclick="tab('kitchen',this)">Rekap Dapur/Bar</button>
+  <button onclick="tab('finance',this)">Keuangan</button>
+  <button onclick="tab('menu',this)">Menu</button>
+</nav>
+
+<section id="dashboard" class="page">
+  <div class="toolbar">
+    <div><h2>Dashboard</h2><p class="muted">Ringkasan reservasi</p></div>
+    <input id="dashDate" type="date" onchange="loadDash()">
+  </div>
+  <div class="grid">
+    <div class="stat">Total tamu<strong id="guests">0</strong></div>
+    <div class="stat">Reservasi<strong id="bookings">0</strong></div>
+    <div class="stat">DP masuk<strong id="dashDP">Rp0</strong></div>
+    <div class="stat">Nilai pesanan<strong id="dashTotal">Rp0</strong></div>
+    <div class="stat">Indoor<strong id="indoor">0 / 30</strong></div>
+    <div class="stat">Outdoor<strong id="outdoor">0 / 40</strong></div>
+  </div>
+  <div class="panel">
+    <h3>Jadwal hari ini</h3>
+    <div id="todayList" class="muted">Memuat...</div>
+  </div>
+</section>
+<section id="reservations" class="page hidden">
+  <div class="toolbar">
+    <h2>Daftar Reservasi</h2>
+    <input id="resFilter" type="date" onchange="loadReservations()">
+  </div>
+  <div class="panel tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Tanggal/Jam</th>
+          <th>Pelanggan</th>
+          <th>Area</th>
+          <th>Tamu</th>
+          <th>Total</th>
+          <th>DP</th>
+          <th>Status</th>
+          <th>Ubah</th>
+        </tr>
+      </thead>
+      <tbody id="resRows"></tbody>
+    </table>
+  </div>
+</section>
+
+<section id="new" class="page hidden">
+  <div class="panel">
+    <h2>Tambah Reservasi</h2>
+
+    <div class="formgrid">
+      <div>
+        <label>Nama pelanggan</label>
+        <input id="cName">
+      </div>
+      <div>
+        <label>Nomor WhatsApp</label>
+        <input id="cPhone">
+      </div>
+      <div>
+        <label>Tanggal</label>
+        <input id="rDate" type="date">
+      </div>
+      <div>
+        <label>Jam</label>
+        <input id="rTime" type="time" value="17:30">
+      </div>
+      <div>
+        <label>Area</label>
+        <select id="rArea">
+          <option value="1">Indoor</option>
+          <option value="2">Outdoor</option>
+        </select>
+      </div>
+      <div>
+        <label>Jumlah tamu</label>
+        <input id="rGuests" type="number" min="1" value="2">
+      </div>
+      <div>
+        <label>Sumber booking</label>
+        <select id="rSource">
+          <option>WhatsApp</option>
+          <option>Walk-in</option>
+        </select>
+      </div>
+      <div>
+        <label>Catatan</label>
+        <input id="rNotes">
+      </div>
+    </div>
+
+    <hr style="border:0;border-top:1px solid #eee;margin:20px 0">
+
+    <h3>Pilih menu</h3>
+    <div id="menuChoices" class="menu-list">Memuat menu...</div>
+
+    <div class="notice">
+      Total: <b id="orderTotal">Rp0</b><br>
+      Minimum DP 50%: <b id="minimumDP">Rp0</b>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>DP diterima (Rp)</label>
+        <input id="dpAmount" type="number" min="0" value="0">
+      </div>
+      <div>
+        <label>Metode DP</label>
+        <select id="dpMethod">
+          <option>Transfer</option>
+          <option>QRIS</option>
+          <option>Tunai</option>
+        </select>
+      </div>
+    </div>
+
+    <button style="margin-top:16px" onclick="saveReservation()">
+      Simpan Reservasi
+    </button>
+    <p id="saveMsg" class="muted"></p>
+  </div>
+</section>
+
+<section id="kitchen" class="page hidden">
+  <div class="toolbar">
+    <h2>Rekap Dapur & Bar</h2>
+    <input id="kitDate" type="date" onchange="loadKitchen()">
+  </div>
+  <div class="panel tablewrap">
+    <table>
+      <thead>
+        <tr><th>Menu</th><th>Jumlah</th></tr>
+      </thead>
+      <tbody id="kitRows"></tbody>
+    </table>
+  </div>
+</section>
+
+<section id="finance" class="page hidden">
+  <div class="toolbar">
+    <h2>Laporan Keuangan</h2>
+    <input id="finDate" type="date" onchange="loadFinance()">
+  </div>
+  <div class="grid">
+    <div class="stat">Nilai pesanan<strong id="fTotal">Rp0</strong></div>
+    <div class="stat">DP masuk<strong id="fDP">Rp0</strong></div>
+    <div class="stat">Sisa<strong id="fRemain">Rp0</strong></div>
+    <div class="stat">Reservasi<strong id="fCount">0</strong></div>
+  </div>
+  <div class="panel tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Pelanggan</th>
+          <th>Total</th>
+          <th>DP</th>
+          <th>Sisa</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="finRows"></tbody>
+    </table>
+  </div>
+</section>
+
+<section id="menu" class="page hidden">
+  <h2>Daftar Menu</h2>
+  <div class="panel tablewrap">
+    <table>
+      <thead>
+        <tr><th>Kategori</th><th>Menu</th><th>Harga</th></tr>
+      </thead>
+      <tbody id="menuRows"></tbody>
+    </table>
+  </div>
+</section>
+</main>
+<script>
+const URL = 'https://lrpaubcigeehxvrjspty.supabase.co';
+const KEY = 'sb_publishable_73JwdY3mxD9NMzS2cgcXCw_CjgN7Gfv';
+
+const db = window.supabase.createClient(URL, KEY);
+let menus = [];
+let areas = [];
+
+const money = n => new Intl.NumberFormat('id-ID', {
+  style: 'currency',
+  currency: 'IDR',
+  maximumFractionDigits: 0
+}).format(Number(n || 0));
+
+const today = () => {
+  let d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+    .toISOString().slice(0, 10);
+};
+
+['dashDate','resFilter','rDate','kitDate','finDate']
+  .forEach(id => document.getElementById(id).value = today());
+
+async function login() {
+  let { error } = await db.auth.signInWithPassword({
+    email: document.getElementById('email').value.trim(),
+    password: document.getElementById('password').value
+  });
+
+  document.getElementById('loginMsg').textContent =
+    error ? error.message : 'Berhasil masuk';
+
+  if (!error) await start();
+}
+
+async function logout() {
+  await db.auth.signOut();
+  location.reload();
+}
+
+async function start() {
+  document.getElementById('loginView').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  document.getElementById('userbar').classList.remove('hidden');
+
+  let { data: { user } } = await db.auth.getUser();
+  document.getElementById('useremail').textContent = user?.email || '';
+
+  await loadMenu();
+
+  let a = await db.from('areas').select('*');
+  areas = a.data || [];
+
+  await loadDash();
+}
+
+db.auth.onAuthStateChange((event, session) => {
+  if (session && document.getElementById('app').classList.contains('hidden')) {
+    start();
+  }
+});
+
+(async () => {
+  let { data: { session } } = await db.auth.getSession();
+  if (session) await start();
+})();
+
+function tab(id, button) {
+  document.querySelectorAll('.page').forEach(x => x.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.remove('active'));
+  button.classList.add('active');
+
+  if (id === 'reservations') loadReservations();
+  if (id === 'kitchen') loadKitchen();
+  if (id === 'finance') loadFinance();
+  if (id === 'menu') loadMenu();
+}
+
+async function loadMenu() {
+  let { data, error } = await db
+    .from('menu_items')
+    .select('id,name,price,is_available,menu_categories(name)')
+    .eq('is_available', true)
+    .order('name');
+
+  if (error) {
+    alert('Menu: ' + error.message);
+    return;
+  }
+
+  menus = data || [];
+
+  document.getElementById('menuChoices').innerHTML = menus.map(m => `
+    <div class="menu-item">
+      <label style="margin:0;color:#26352e">
+        <input type="checkbox" data-id="${m.id}" onchange="calc()">
+        ${m.name}<br>
+        <small>${money(m.price)}</small>
+      </label>
+      <input type="number" min="1" value="1"
+        data-qty="${m.id}" onchange="calc()">
+    </div>
+  `).join('');
+
+  document.getElementById('menuRows').innerHTML = menus.map(m => `
+    <tr>
+      <td>${m.menu_categories?.name || '-'}</td>
+      <td>${m.name}</td>
+      <td>${money(m.price)}</td>
+    </tr>
+  `).join('');
+
+  calc();
+}
+
+function calc() {
+  let total = 0;
+
+  menus.forEach(m => {
+    let checkbox = document.querySelector(`[data-id="${m.id}"]`);
+
+    if (checkbox?.checked) {
+      let qty = Number(
+        document.querySelector(`[data-qty="${m.id}"]`).value || 1
+      );
+
+      total += Number(m.price) * Math.max(1, qty);
+    }
+  });
+
+  document.getElementById('orderTotal').textContent = money(total);
+  document.getElementById('minimumDP').textContent = money(Math.ceil(total / 2));
+
+  return total;
+}
+</script>
+<script>
+async function saveReservation() {
+  const msg = document.getElementById('saveMsg');
+  msg.textContent = 'Menyimpan...';
+
+  let name = document.getElementById('cName').value.trim();
+  let phone = document.getElementById('cPhone').value.trim();
+  let date = document.getElementById('rDate').value;
+  let time = document.getElementById('rTime').value;
+  let guest = Number(document.getElementById('rGuests').value);
+  let total = calc();
+  let dp = Number(document.getElementById('dpAmount').value || 0);
+
+  if (!name || !phone || !date || !time || guest < 1 || total <= 0) {
+    msg.textContent = 'Lengkapi data pelanggan, jadwal, jumlah tamu, dan pilih menu.';
+    return;
+  }
+
+  if (dp > 0 && dp < Math.ceil(total / 2)) {
+    msg.textContent = 'DP harus minimal 50% untuk konfirmasi.';
+    return;
+  }
+
+  let { data: customer, error } = await db
+    .from('customers')
+    .insert({ name, phone })
+    .select()
+    .single();
+
+  if (error) {
+    msg.textContent = error.message;
+    return;
+  }
+
+  let { data: { user } } = await db.auth.getUser();
+
+  let { data: reservation, error: re } = await db
+    .from('reservations')
+    .insert({
+      customer_id: customer.id,
+      reservation_date: date,
+      reservation_time: time,
+      area_id: Number(document.getElementById('rArea').value),
+      guest_count: guest,
+      booking_source: document.getElementById('rSource').value,
+      status: dp >= Math.ceil(total / 2) ? 'Terkonfirmasi' : 'Menunggu DP',
+      total_amount: total,
+      minimum_dp: Math.ceil(total / 2),
+      notes: document.getElementById('rNotes').value,
+      created_by: user?.id
+    })
+    .select()
+    .single();
+
+  if (re) {
+    msg.textContent = re.message;
+    return;
+  }
+
+  let items = [];
+
+  menus.forEach(m => {
+    let checkbox = document.querySelector(`[data-id="${m.id}"]`);
+
+    if (checkbox?.checked) {
+      items.push({
+        reservation_id: reservation.id,
+        menu_item_id: m.id,
+        item_name: m.name,
+        quantity: Math.max(1, Number(
+          document.querySelector(`[data-qty="${m.id}"]`).value || 1
+        )),
+        unit_price: m.price
+      });
+    }
+  });
+
+  let { error: ie } = await db.from('reservation_items').insert(items);
+
+  if (ie) {
+    msg.textContent = 'Reservasi dibuat, tetapi item gagal: ' + ie.message;
+    return;
+  }
+
+  if (dp > 0) {
+    let { error: pe } = await db.from('payments').insert({
+      reservation_id: reservation.id,
+      amount: dp,
+      payment_type: 'DP',
+      payment_method: document.getElementById('dpMethod').value,
+      payment_date: new Date().toISOString()
+    });
+
+    if (pe) {
+      msg.textContent = 'Reservasi dibuat, tetapi pembayaran gagal: ' + pe.message;
+      return;
+    }
+  }
+
+  msg.textContent = 'Reservasi berhasil disimpan.';
+
+  ['cName', 'cPhone', 'rNotes'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+
+  document.getElementById('dpAmount').value = 0;
+
+  document.querySelectorAll('#menuChoices input[type=checkbox]')
+    .forEach(x => x.checked = false);
+
+  calc();
+  loadDash();
+}
+
+async function getRows(date) {
+  let { data, error } = await db
+    .from('reservations')
+    .select('*,customers(name,phone),areas(name),payments(amount)')
+    .eq('reservation_date', date)
+    .order('reservation_time');
+
+  if (error) {
+    console.error(error);
+    return [];
+  }
+
+  return data || [];
+}
+
+function pill(status) {
+  return `<span class="pill ${
+    status === 'Menunggu DP' ? 'wait' :
+    status === 'Batal' ? 'cancel' : ''
+  }">${status}</span>`;
+}
+
+async function loadDash() {
+  let rows = await getRows(document.getElementById('dashDate').value);
+
+  let guestCount = rows.reduce((a, r) => a + Number(r.guest_count), 0);
+
+  let dp = rows.reduce((a, r) =>
+    a + (r.payments || []).reduce((x, p) => x + Number(p.amount), 0), 0);
+
+  let total = rows.reduce((a, r) => a + Number(r.total_amount), 0);
+
+  document.getElementById('guests').textContent = guestCount;
+  document.getElementById('bookings').textContent = rows.length;
+  document.getElementById('dashDP').textContent = money(dp);
+  document.getElementById('dashTotal').textContent = money(total);
+
+  areas.forEach(area => {
+    let count = rows
+      .filter(r => r.area_id === area.id && r.status !== 'Batal')
+      .reduce((a, r) => a + Number(r.guest_count), 0);
+
+    if (area.name.toLowerCase() === 'indoor') {
+      document.getElementById('indoor').textContent = `${count} / ${area.capacity}`;
+    }
+
+    if (area.name.toLowerCase() === 'outdoor') {
+      document.getElementById('outdoor').textContent = `${count} / ${area.capacity}`;
+    }
+  });
+
+  document.getElementById('todayList').innerHTML = rows.length
+    ? rows.map(r => `
+      <p>${String(r.reservation_time).slice(0, 5)}
+      · <b>${r.customers?.name || '-'}</b>
+      · ${r.guest_count} tamu
+      · ${r.areas?.name || '-'}
+      · ${pill(r.status)}</p>
+    `).join('')
+    : 'Belum ada reservasi.';
+}
+
+async function loadReservations() {
+  let rows = await getRows(document.getElementById('resFilter').value);
+
+  document.getElementById('resRows').innerHTML = rows.map(r => {
+    let paid = (r.payments || []).reduce((a, p) => a + Number(p.amount), 0);
+
+    return `
+      <tr>
+        <td>${r.reservation_date}<br>${String(r.reservation_time).slice(0, 5)}</td>
+        <td>${r.customers?.name || '-'}<br>${r.customers?.phone || ''}</td>
+        <td>${r.areas?.name || '-'}</td>
+        <td>${r.guest_count}</td>
+        <td>${money(r.total_amount)}</td>
+        <td>${money(paid)}</td>
+        <td>${pill(r.status)}</td>
+        <td>
+          <select onchange="changeStatus('${r.id}',this.value)">
+            <option selected disabled>Pilih</option>
+            <option>Menunggu DP</option>
+            <option>Terkonfirmasi</option>
+            <option>Selesai</option>
+            <option>Batal</option>
+          </select>
+        </td>
+      </tr>
+    `;
+  }).join('') || '<tr><td colspan="8">Belum ada data.</td></tr>';
+}
+
+async function changeStatus(id, status) {
+  let { error } = await db
+    .from('reservations')
+    .update({ status })
+    .eq('id', id);
+
+  if (error) alert(error.message);
+
+  await loadReservations();
+  await loadDash();
+}
+
+async function loadKitchen() {
+  let rows = await getRows(document.getElementById('kitDate').value);
+  let ids = rows.filter(r => r.status !== 'Batal').map(r => r.id);
+
+  if (!ids.length) {
+    document.getElementById('kitRows').innerHTML =
+      '<tr><td colspan="2">Belum ada pesanan.</td></tr>';
+    return;
+  }
+
+  let { data, error } = await db
+    .from('reservation_items')
+    .select('item_name,quantity')
+    .in('reservation_id', ids);
+
+  if (error) {
+    document.getElementById('kitRows').innerHTML =
+      `<tr><td colspan="2">${error.message}</td></tr>`;
+    return;
+  }
+
+  let sum = {};
+
+  data.forEach(item => {
+    sum[item.item_name] = (sum[item.item_name] || 0) + Number(item.quantity);
+  });
+
+  document.getElementById('kitRows').innerHTML =
+    Object.entries(sum).sort().map(([name, qty]) => `
+      <tr><td>${name}</td><td><b>${qty}</b></td></tr>
+    `).join('');
+}
+
+async function loadFinance() {
+  let rows = await getRows(document.getElementById('finDate').value);
+
+  let total = rows.reduce((a, r) => a + Number(r.total_amount), 0);
+
+  let dp = rows.reduce((a, r) =>
+    a + (r.payments || []).reduce((x, p) => x + Number(p.amount), 0), 0);
+
+  document.getElementById('fTotal').textContent = money(total);
+  document.getElementById('fDP').textContent = money(dp);
+  document.getElementById('fRemain').textContent = money(total - dp);
+  document.getElementById('fCount').textContent = rows.length;
+
+  document.getElementById('finRows').innerHTML = rows.map(r => {
+    let paid = (r.payments || []).reduce((a, p) => a + Number(p.amount), 0);
+
+    return `
+      <tr>
+        <td>${r.customers?.name || '-'}</td>
+        <td>${money(r.total_amount)}</td>
+        <td>${money(paid)}</td>
+        <td>${money(Number(r.total_amount) - paid)}</td>
+        <td>${pill(r.status)}</td>
+      </tr>
+    `;
+  }).join('');
+}
+</script>
+</body>
+</html>
