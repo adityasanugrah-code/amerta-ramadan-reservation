@@ -152,6 +152,7 @@ th { color: var(--muted); }
     <div id="todayList" class="muted">Memuat...</div>
   </div>
 </section>
+
 <section id="reservations" class="page hidden">
   <div class="toolbar">
     <h2>Daftar Reservasi</h2>
@@ -251,9 +252,7 @@ th { color: var(--muted); }
     </button>
     <p id="saveMsg" class="muted"></p>
   </div>
-</section>
-
-<section id="kitchen" class="page hidden">
+</section><section id="kitchen" class="page hidden">
   <div class="toolbar">
     <h2>Rekap Dapur & Bar</h2>
     <input id="kitDate" type="date" onchange="loadKitchen()">
@@ -307,13 +306,20 @@ th { color: var(--muted); }
   </div>
 </section>
 </main>
-<script>
-const URL = 'https://lrpaubcigeehxvrjspty.supabase.co';
-const KEY = 'sb_publishable_73JwdY3mxD9NMzS2cgcXCw_CjgN7Gfv';
 
-const db = window.supabase.createClient(URL, KEY);
+<script>
+// Koneksi Supabase
+const SUPABASE_URL = 'https://lrpaubcigeehxvrjspty.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_73JwdY3mxD9NMzS2cgcXCw_CjgN7Gfv';
+
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
 let menus = [];
 let areas = [];
+let started = false;
 
 const money = n => new Intl.NumberFormat('id-ID', {
   style: 'currency',
@@ -330,13 +336,12 @@ const today = () => {
 ['dashDate','resFilter','rDate','kitDate','finDate']
   .forEach(id => document.getElementById(id).value = today());
 
-
 async function login() {
   const msg = document.getElementById('loginMsg');
   msg.textContent = 'Sedang memeriksa akun...';
 
   try {
-    const { error } = await db.auth.signInWithPassword({
+    const { error } = await supabaseClient.auth.signInWithPassword({
       email: document.getElementById('email').value.trim(),
       password: document.getElementById('password').value
     });
@@ -353,42 +358,77 @@ async function login() {
 }
 
 async function logout() {
-  await db.auth.signOut();
+  await supabaseClient.auth.signOut();
   location.reload();
 }
 
 async function start() {
-  document.getElementById('loginView').classList.add('hidden');
-  document.getElementById('app').classList.remove('hidden');
-  document.getElementById('userbar').classList.remove('hidden');
+  if (started) return;
+  started = true;
 
-  let { data: { user } } = await db.auth.getUser();
-  document.getElementById('useremail').textContent = user?.email || '';
+  try {
+    const { data: { user }, error: userError } =
+      await supabaseClient.auth.getUser();
 
-  await loadMenu();
+    if (userError) throw userError;
 
-  let a = await db.from('areas').select('*');
-  areas = a.data || [];
+    document.getElementById('loginView').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    document.getElementById('userbar').classList.remove('hidden');
+    document.getElementById('useremail').textContent = user?.email || '';
 
-  await loadDash();
+    await loadMenu();
+
+    const { data, error } = await supabaseClient
+      .from('areas')
+      .select('*');
+
+    if (error) throw error;
+
+    areas = data || [];
+    await loadDash();
+
+  } catch (error) {
+    started = false;
+    console.error('Start error:', error);
+    alert('Gagal membuka aplikasi: ' + error.message);
+  }
 }
 
-db.auth.onAuthStateChange((event, session) => {
-  if (session && document.getElementById('app').classList.contains('hidden')) {
+// Memeriksa sesi login yang sudah tersimpan
+supabaseClient.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_IN' && session) {
     start();
   }
 });
 
+// Jika sebelumnya sudah login, langsung buka aplikasi
 (async () => {
-  let { data: { session } } = await db.auth.getSession();
-  if (session) await start();
+  try {
+    const { data: { session }, error } =
+      await supabaseClient.auth.getSession();
+
+    if (error) throw error;
+    if (session) await start();
+
+  } catch (error) {
+    console.error('Session error:', error);
+    document.getElementById('loginMsg').textContent =
+      'Gagal memeriksa sesi: ' + error.message;
+  }
 })();
 
 function tab(id, button) {
-  document.querySelectorAll('.page').forEach(x => x.classList.add('hidden'));
+  document.querySelectorAll('.page').forEach(x =>
+    x.classList.add('hidden')
+  );
+
   document.getElementById(id).classList.remove('hidden');
 
-  document.querySelectorAll('.tabs button').forEach(x => x.classList.remove('active'));
+  document.querySelectorAll('.tabs button').forEach(x =>
+    x.classList.remove('active')
+  );
+
   button.classList.add('active');
 
   if (id === 'reservations') loadReservations();
@@ -398,7 +438,7 @@ function tab(id, button) {
 }
 
 async function loadMenu() {
-  let { data, error } = await db
+  let { data, error } = await supabaseClient
     .from('menu_items')
     .select('id,name,price,is_available,menu_categories(name)')
     .eq('is_available', true)
@@ -450,12 +490,12 @@ function calc() {
   });
 
   document.getElementById('orderTotal').textContent = money(total);
-  document.getElementById('minimumDP').textContent = money(Math.ceil(total / 2));
+  document.getElementById('minimumDP').textContent =
+    money(Math.ceil(total / 2));
 
   return total;
 }
-</script>
-<script>
+</script><script>
 async function saveReservation() {
   const msg = document.getElementById('saveMsg');
   msg.textContent = 'Menyimpan...';
@@ -478,7 +518,7 @@ async function saveReservation() {
     return;
   }
 
-  let { data: customer, error } = await db
+  let { data: customer, error } = await supabaseClient
     .from('customers')
     .insert({ name, phone })
     .select()
@@ -489,9 +529,9 @@ async function saveReservation() {
     return;
   }
 
-  let { data: { user } } = await db.auth.getUser();
+  let { data: { user } } = await supabaseClient.auth.getUser();
 
-  let { data: reservation, error: re } = await db
+  let { data: reservation, error: re } = await supabaseClient
     .from('reservations')
     .insert({
       customer_id: customer.id,
@@ -532,7 +572,9 @@ async function saveReservation() {
     }
   });
 
-  let { error: ie } = await db.from('reservation_items').insert(items);
+  let { error: ie } = await supabaseClient
+    .from('reservation_items')
+    .insert(items);
 
   if (ie) {
     msg.textContent = 'Reservasi dibuat, tetapi item gagal: ' + ie.message;
@@ -540,7 +582,7 @@ async function saveReservation() {
   }
 
   if (dp > 0) {
-    let { error: pe } = await db.from('payments').insert({
+    let { error: pe } = await supabaseClient.from('payments').insert({
       reservation_id: reservation.id,
       amount: dp,
       payment_type: 'DP',
@@ -570,7 +612,7 @@ async function saveReservation() {
 }
 
 async function getRows(date) {
-  let { data, error } = await db
+  let { data, error } = await supabaseClient
     .from('reservations')
     .select('*,customers(name,phone),areas(name),payments(amount)')
     .eq('reservation_date', date)
@@ -630,7 +672,7 @@ async function loadDash() {
     `).join('')
     : 'Belum ada reservasi.';
 }
-
+</script><script>
 async function loadReservations() {
   let rows = await getRows(document.getElementById('resFilter').value);
 
@@ -661,7 +703,7 @@ async function loadReservations() {
 }
 
 async function changeStatus(id, status) {
-  let { error } = await db
+  let { error } = await supabaseClient
     .from('reservations')
     .update({ status })
     .eq('id', id);
@@ -682,7 +724,7 @@ async function loadKitchen() {
     return;
   }
 
-  let { data, error } = await db
+  let { data, error } = await supabaseClient
     .from('reservation_items')
     .select('item_name,quantity')
     .in('reservation_id', ids);
