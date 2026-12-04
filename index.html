@@ -330,16 +330,26 @@ const today = () => {
 ['dashDate','resFilter','rDate','kitDate','finDate']
   .forEach(id => document.getElementById(id).value = today());
 
+
 async function login() {
-  let { error } = await db.auth.signInWithPassword({
-    email: document.getElementById('email').value.trim(),
-    password: document.getElementById('password').value
-  });
+  const msg = document.getElementById('loginMsg');
+  msg.textContent = 'Sedang memeriksa akun...';
 
-  document.getElementById('loginMsg').textContent =
-    error ? error.message : 'Berhasil masuk';
+  try {
+    const { error } = await db.auth.signInWithPassword({
+      email: document.getElementById('email').value.trim(),
+      password: document.getElementById('password').value
+    });
 
-  if (!error) await start();
+    if (error) throw error;
+
+    msg.textContent = 'Login berhasil, membuka aplikasi...';
+    await start();
+
+  } catch (error) {
+    console.error('Login error:', error);
+    msg.textContent = 'Login gagal: ' + error.message;
+  }
 }
 
 async function logout() {
